@@ -85,6 +85,25 @@ Changes the static check can't see, read from the core diff and not tested on a 
 
 `stable/26.7` (core = the 26.7.10 tag, plugins f4ad386) has nothing new on top of 26.7.10.
 
+## What the 26.7.11 run found
+
+Inputs: the collection at upstream `O-X-L/ansible-opnsense` `latest` (c7907a1, which includes the 28 PRs merged on 2026-12-05), checked against OPNsense **26.7.11** (released 2026-12-08, core 92892df, plugins 79dbe8c) and diffed against **26.7.10**. The full report is in [reports/report-26.7.11.md](reports/report-26.7.11.md), and the release summary with the module impact is in [reports/summary-26.7.11.md](reports/summary-26.7.11.md). There are 26 errors and 13 warnings, exactly the same findings as the same collection on 26.7.10. The drop from 43 errors in the 26.7.10 report comes from upstream merges (mainly #478, the 26.7 service endpoints), not from the release. Nothing the collection calls was removed or renamed.
+
+All 11 release-diff entries are INFO: Kea BOOTP fields (`server_hostname`, `boot_file_name`) on subnets and reservations, the Kea subnet `option_data_autocollect` default `1` → `0` (the module always sends it), a new `firewall/alias/setGeoIP` action, IDS `eveLog.quic.enable`, Monit `invertpolltime`, the Unbound blocklist type `nac`, and Unbound `safesearch` replaced by `safesearch_providers` (not managed by the collection).
+
+Changes the static check can't see, read from the core diff and not tested on a firewall:
+
+| Module | What changed in 26.7.11 |
+|---|---|
+| `dhcp_subnet`, `dhcp_reservation` | Migration `M1_0_8` copies a subnet's `domain_name` into an empty `ddns_qualifying_suffix` (no DDNS server set), which repairs the 26.7.10 registration change for existing subnets. Subnets created later still need `ddns_qualifying_suffix`, which the collection doesn't support. With auto-collect on (`auto_options: true`, the module default), saving the Kea general settings (`dhcp_general`) now also overwrites every subnet's `domain_name` with the system domain. With auto-collect off, an empty domain no longer falls back to the system domain. |
+| `rule` | A gateway or reply-to with `direction: any` is rejected. |
+| `ids_general` | `divert_listeners` maximum 256 → 16. The module allows up to 255. |
+| `monit_service`, `monit_test` | Type `custom` requires `path`. GID tests use `failed gid`. |
+| `trust_ca` | The API refuses to delete a CA in use. The module already checks `refcount`. |
+| `user`, `group` | Privilege `page-firewall-rules` moved to os-firewall-legacy. |
+
+`stable/26.7` (core 532c909 = 26.7.11_1 plus two small fixes, plugins = the 26.7.11 tag) has nothing new on top of 26.7.11.
+
 ## How it works
 
 1. `tool/opn_snapshot.py` reads the OPNsense sources and writes a JSON snapshot:
@@ -129,4 +148,4 @@ To follow new releases, run it for each new `26.7.x` tag with the previous tag a
 - It's static. Behaviour inside custom PHP actions is only checked heuristically (for a custom `get`, the keys must at least appear in its body). Dynamic option lists (interfaces, aliases, certificates) aren't compared.
 - Value translations the collection does in code in some other way than the patterns above can still make a `CHOICE_INVALID` a false alarm. Check before fixing.
 - Plugins are compared at the same tag as core (`opnsense/plugins` uses matching tags). A box with an older plugin build may differ.
-- Field limits aren't part of the snapshot: `MinimumValue`/`MaximumValue`, masks, constraints and model PHP validation. Changes there (on 26.7.10, the `ids_policy` priority minimum and the Monit polling interval range) don't show up in the release diff. The same goes for backend behaviour outside the API, such as how Kea reservations are registered in DNS.
+- Field limits aren't part of the snapshot: `MinimumValue`/`MaximumValue`, masks, constraints and model PHP validation. Changes there (on 26.7.10, the `ids_policy` priority minimum and the Monit polling interval range; on 26.7.11, the IDS `divert_listeners` maximum and the new direction check for routed rules) don't show up in the release diff. The same goes for backend behaviour outside the API, such as how Kea reservations are registered in DNS.
