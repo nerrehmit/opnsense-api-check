@@ -227,6 +227,19 @@ class Checker:
                 if read_segs[:1] != [root]:
                     read_finding(read_sev,
                                  f"'{search}' returns {{'{root}': ...}} but API_KEY_PATH is '{read_key}'{read_note}")
+                # an override that calls the parent can still pass on only some of the model's top-level nodes,
+                #   e.g. ['swanctl' => ['Connections' => parent::getAction()['swanctl']['Connections']]]
+                kept = act.get('parent_nodes') or []
+                if kept:
+                    what = f"'{search}' is overridden in {act['defined_in'].rsplit(chr(92), 1)[-1]} and only returns " \
+                           f"{[f'{root}.{n}' for n in kept]}"
+                    if len(read_segs) > 1 and read_segs[:1] == [root] and read_segs[1] not in kept:
+                        read_finding(read_sev, f"{what}, API_KEY_PATH '{read_key}' is not in the response{read_note}")
+                    for attr, path in (c.get('SEARCH_ADDITIONAL') or {}).items():
+                        segs = path.split('.')
+                        if len(segs) > 1 and segs[0] == root and segs[1] not in kept and path != read_key:
+                            read_finding(read_sev, f"{what}, SEARCH_ADDITIONAL '{attr}' ('{path}') is not in "
+                                                   f"the response{read_note}")
                 node = resolve(items, read_segs[1:])
                 node_desc = f"{get_ctrl['model_class']}:{'.'.join(read_segs[1:]) or '<root>'}"
             else:

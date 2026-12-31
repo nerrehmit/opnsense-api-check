@@ -142,6 +142,17 @@ def call_args(body: str, pos: int) -> str:
     return body[pos + 1:]
 
 
+def parent_nodes(mname: str, body: str) -> list:
+    """
+    Top-level model nodes an override passes on when it only picks single nodes out of the parent's response:
+      return [self::$internalModelName => ['rules' => parent::getAction()[self::$internalModelName]['rules'] ?? []]];
+    -> ['rules']. Empty when the parent isn't called or its whole response is used.
+    """
+    calls = re.findall(rf'parent::{mname}\(\)', body)
+    picks = re.findall(rf"parent::{mname}\(\)\s*\[[^\]]+\]\s*\[\s*['\"]([\w\-]+)['\"]\s*\]", body)
+    return sorted(set(picks)) if picks and len(picks) == len(calls) else []
+
+
 def parse_php_class(path: str) -> dict:
     with open(path, encoding='utf-8', errors='replace') as f:
         src = strip_php_comments(f.read())
@@ -195,6 +206,7 @@ def parse_php_class(path: str) -> dict:
             'base_calls': calls,
             # identifiers/strings referenced, used for heuristic checks of custom actions
             'tokens': sorted(set(re.findall(r"[A-Za-z_][\w\-]*", body))),
+            'parent_nodes': parent_nodes(mname, body),
             'lines': body.count('\n') + 1,
         }
 
@@ -348,6 +360,7 @@ def build(core: str, plugins: str = None, label: str = '') -> dict:
                         # re-resolve static::$x references against the final class
                         'base_calls': [dict(c) for c in meth['base_calls']],
                         'tokens': meth['tokens'],
+                        **({'parent_nodes': meth['parent_nodes']} if meth['parent_nodes'] else {}),
                     }
 
         top = chain[0] if chain else {}
