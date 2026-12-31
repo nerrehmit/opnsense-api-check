@@ -76,7 +76,7 @@ A run against `stable/26.7` (core 8dfb0b7, plugins 2340793, both 2026-11-19) wit
 2. `tool/oxl_extract.py` imports the collection, which needs `ansible-core` and `httpx`. For each `module_utils/main` class it records `API_MOD/API_CONT/CMDS/API_KEY_PATH*/FIELDS_*`. It also captures each Ansible module's argument spec (choices included) and the inline `{'module', 'controller', 'command'}` calls, expanding choice- or mapping-driven commands and the `service`/`savepoint` tables.
 3. `tool/oxl_check.py` matches them up the way the OPNsense router does (`snake_case` → `CamelCase`, controller file names are case-sensitive, actions aren't). It reports:
    - `ENDPOINT_MISSING`: a module/controller/action that doesn't exist
-   - `KEY_PATH`: the response or request wrapper key doesn't match what `get`/`getBase`/`addBase`/`setBase` use, or the path isn't in the model
+   - `KEY_PATH`: the response or request wrapper key doesn't match what `get`/`getBase`/`addBase`/`setBase` use, or the path isn't in the model. For an overridden `get` that passes on only some of the model's top-level nodes (`['rules' => parent::getAction()[...]['rules']]`) it also checks that `API_KEY_PATH` and `SEARCH_ADDITIONAL` are still in the response
    - `FIELD_MISSING`: a field the module reads or writes that isn't in the model
    - `CHOICE_INVALID`: an argument choice that isn't in the field's `OptionValues`
    - `REQUIRED_NOT_SET`: a required API field without a default that the module never sends
@@ -96,6 +96,20 @@ Some of that custom code is recognised, and its findings become `HANDLED_IN_CODE
 - Write-side `KEY_PATH` findings when `build_request()` builds the payload under the key the API expects.
 - `FIELD_MISSING` for a field the class's own read method fills from other API fields (`simple['value'] = host['mx']`) and that `build_request()` handles, and for the entry key `FIELD_PK` (e.g. a privilege `id`).
 
+## What the 27.1 pre-release run found
+
+Inputs: the collection at upstream `O-X-L/ansible-opnsense` `latest` (ad40a11, release 26.7.11), checked against the development code for **27.1** (core `master` a5e53cc, plugins `master` deb9d4f, both read on 2026-12-31) and diffed against **26.7.11**. The full report is in [reports/report-27.1-master-2026-12-31.md](reports/report-27.1-master-2026-12-31.md): 28 errors and 21 warnings (26.7.11: 20 and 7). There is no 27.1 release candidate yet, so this can still change.
+
+| Module | What changes in 27.1 |
+|---|---|
+| `ipsec_connection`, `ipsec_child`, `ipsec_auth_local`, `ipsec_auth_remote` | `ipsec/connections/get` only returns `swanctl.Connections` (core 6ede7da, 2026-12-30, security advisory GHSA-jmch-4hgj-qcf8). `locals`, `remotes`, `children` and `Pools` are gone from the response, so all four modules fail with "Got invalid API_KEY_PATH". `search*`/`get*` per item exist on 26.7.11 as well. |
+| `dhcp_controlagent` | The Kea control agent and its API were removed (core e17827d). |
+| `alias` | Type `url` was removed and existing entries become `urltable` (core b180b9a, also on `stable/26.7`). |
+
+Two changes the check can't see: a new `acme_validation` entry with `dns_nsupdate_key` is created with the new default `dns_nsupdate_keytype: tsig`, which ignores that key (os-acme-client 4.19), and `firewall/source_nat/set` ignores the old `filter.general.snat_mode` path without an error (it moved to `filter.settings.nat.snat_mode`).
+
+This run is also why the check now looks at overrides that pass on only part of the parent's response: before, all four IPsec findings were missed.
+
 ## Rerun / keep up with releases
 
 ```sh
@@ -106,6 +120,8 @@ OUT=reports bash tool/run.sh /path/to/collection_opnsense 26.7.7 26.1.11
 ```
 
 To follow new releases, run it for each new `26.7.x` tag with the previous tag as baseline. The "New since …" and "API changes …" sections are then exactly the delta to look at. That fits a scheduled GitHub Actions job on the collection repo that watches `opnsense/core` tags. I haven't added that to the repo yet.
+
+To check the next release before it is tagged, pass `master` as the target. `run.sh` caches its clones in `$WORK`, so delete `core-master` and `plugins-master` there first.
 
 ## Limitations
 
