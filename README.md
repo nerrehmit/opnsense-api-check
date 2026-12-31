@@ -68,20 +68,6 @@ Changes the static check can't see, read from the core diff and not tested on a 
 
 A run against `stable/26.7` (core 8dfb0b7, plugins 2340793, both 2026-11-19) with 26.7.9 as the baseline finds no change in anything the collection uses.
 
-## What the 27.1 pre-release run found
-
-Inputs: the collection at upstream `O-X-L/ansible-opnsense` `latest` (ad40a11, release 26.7.11), checked against the development code for **27.1** (core `master` a5e53cc, plugins `master` deb9d4f, both read on 2026-12-31) and diffed against **26.7.11**. The full report is in [reports/report-27.1-master-2026-12-31.md](reports/report-27.1-master-2026-12-31.md): 28 errors and 21 warnings (26.7.11: 20 and 7). There is no 27.1 release candidate yet, so this can still change.
-
-| Module | What changes in 27.1 |
-|---|---|
-| `ipsec_connection`, `ipsec_child`, `ipsec_auth_local`, `ipsec_auth_remote` | `ipsec/connections/get` only returns `swanctl.Connections` (core 6ede7da, 2026-12-30, security advisory GHSA-jmch-4hgj-qcf8). `locals`, `remotes`, `children` and `Pools` are gone from the response, so all four modules fail with "Got invalid API_KEY_PATH". `search*`/`get*` per item exist on 26.7.11 as well. |
-| `dhcp_controlagent` | The Kea control agent and its API were removed (core e17827d). |
-| `alias` | Type `url` was removed and existing entries become `urltable` (core b180b9a, also on `stable/26.7`). |
-
-Two changes the check can't see: a new `acme_validation` entry with `dns_nsupdate_key` is created with the new default `dns_nsupdate_keytype: tsig`, which ignores that key (os-acme-client 4.19), and `firewall/source_nat/set` ignores the old `filter.general.snat_mode` path without an error (it moved to `filter.settings.nat.snat_mode`).
-
-This run is also why the check now looks at overrides that pass on only part of the parent's response: before, all four IPsec findings were missed.
-
 ## How it works
 
 1. `tool/opn_snapshot.py` reads the OPNsense sources and writes a JSON snapshot:
@@ -109,6 +95,20 @@ Some of that custom code is recognised, and its findings become `HANDLED_IN_CODE
 - Read-side `KEY_PATH` findings when the class lists its entries in its own `search_call()`/`get_existing()` without touching `API_KEY_PATH` (e.g. the IDS classes read `rows` from `search*`).
 - Write-side `KEY_PATH` findings when `build_request()` builds the payload under the key the API expects.
 - `FIELD_MISSING` for a field the class's own read method fills from other API fields (`simple['value'] = host['mx']`) and that `build_request()` handles, and for the entry key `FIELD_PK` (e.g. a privilege `id`).
+
+## What the 27.1 pre-release run found
+
+Inputs: the collection at upstream `O-X-L/ansible-opnsense` `latest` (ad40a11, release 26.7.11), checked against the development code for **27.1** (core `master` a5e53cc, plugins `master` deb9d4f, both read on 2026-12-31) and diffed against **26.7.11**. The full report is in [reports/report-27.1-master-2026-12-31.md](reports/report-27.1-master-2026-12-31.md): 28 errors and 21 warnings (26.7.11: 20 and 7). There is no 27.1 release candidate yet, so this can still change.
+
+| Module | What changes in 27.1 |
+|---|---|
+| `ipsec_connection`, `ipsec_child`, `ipsec_auth_local`, `ipsec_auth_remote` | `ipsec/connections/get` only returns `swanctl.Connections` (core 6ede7da, 2026-12-30, security advisory GHSA-jmch-4hgj-qcf8). `locals`, `remotes`, `children` and `Pools` are gone from the response, so all four modules fail with "Got invalid API_KEY_PATH". `search*`/`get*` per item exist on 26.7.11 as well. |
+| `dhcp_controlagent` | The Kea control agent and its API were removed (core e17827d). |
+| `alias` | Type `url` was removed and existing entries become `urltable` (core b180b9a, also on `stable/26.7`). |
+
+Two changes the check can't see: a new `acme_validation` entry with `dns_nsupdate_key` is created with the new default `dns_nsupdate_keytype: tsig`, which ignores that key (os-acme-client 4.19), and `firewall/source_nat/set` ignores the old `filter.general.snat_mode` path without an error (it moved to `filter.settings.nat.snat_mode`).
+
+This run is also why the check now looks at overrides that pass on only part of the parent's response: before, all four IPsec findings were missed.
 
 ## Rerun / keep up with releases
 
